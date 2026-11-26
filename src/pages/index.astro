@@ -86,18 +86,15 @@ const dados = {
         '@type': 'Product',
         '@id': abs(`/#kit-${k.id}`),
         name: `${k.nome}, chalé A-frame de ${k.area}`,
-        description: `Kit de chalé A-frame em madeira de lei, com telhas ecológicas. ${k.chamada} ${k.resumo} Planta de ${k.planta}. Mezanino opcional.`,
+        description: `Kit de chalé A-frame em madeira de lei, com telhas ecológicas. ${k.chamada} ${k.resumo} Planta de ${k.planta}.`,
         // 1:1, 4:3 e 16:9, como o Google recomenda para produtos
         image: [f.quadrada.url, f.padrao.url, f.larga.url],
         brand: { '@type': 'Brand', name: empresa.nome },
-        // Dois preços: sem e com mezanino.
         offers: {
-          '@type': 'AggregateOffer',
+          '@type': 'Offer',
           url: abs(`/#kit-${k.id}`),
           priceCurrency: 'BRL',
-          lowPrice: k.precos.semMezanino.toFixed(2),
-          highPrice: k.precos.comMezanino.toFixed(2),
-          offerCount: 2,
+          price: k.preco.toFixed(2),
           availability: 'https://schema.org/MadeToOrder',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@id': idOrganizacao },

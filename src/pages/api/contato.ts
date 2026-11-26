@@ -1,26 +1,14 @@
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { CONTACT_FROM_EMAIL, CONTACT_TO_EMAIL, RESEND_API_KEY, TURNSTILE_SECRET_KEY } from 'astro:env/server';
-import { opcoesKit, opcoesMezanino, opcoesMontagem } from '../../data/conteudo';
+import { type CampoFormulario, validadores } from '../../lib/validacao';
 
 // Esta é a única rota que roda no servidor (função da Vercel). O resto do site é estático.
 export const prerender = false;
 
-const KITS = opcoesKit.map((k) => k.valor);
-const LIMITE = { nome: 100, whatsapp: 30, email: 254, cidade: 120, mensagem: 2000 };
 const LIMITE_CORPO = 16_000; // bytes
-const EMAIL_VALIDO = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
 
-type Campos = {
-  nome: string;
-  whatsapp: string;
-  email: string;
-  kit: string;
-  cidade: string;
-  mezanino: string;
-  montagem: string;
-  mensagem: string;
-};
+type Campos = Record<CampoFormulario, string>;
 
 function responder(status: number, corpo: Record<string, unknown>) {
   return new Response(JSON.stringify(corpo), {
@@ -36,28 +24,13 @@ const bloco = (v: unknown) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n')
 const escapar = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+// Mesmas regras que o navegador usa (src/lib/validacao.ts).
 function validar(c: Campos) {
   const erros: Record<string, string> = {};
-  if (!c.nome) erros.nome = 'Informe o seu nome.';
-  else if (c.nome.length > LIMITE.nome) erros.nome = `Use no máximo ${LIMITE.nome} caracteres.`;
-
-  const digitos = c.whatsapp.replace(/\D/g, '');
-  if (!c.whatsapp) erros.whatsapp = 'Informe o seu WhatsApp.';
-  else if (c.whatsapp.length > LIMITE.whatsapp || digitos.length < 10 || digitos.length > 13)
-    erros.whatsapp = 'Informe um WhatsApp com DDD.';
-
-  if (!c.email) erros.email = 'Informe o seu e-mail.';
-  else if (c.email.length > LIMITE.email || !EMAIL_VALIDO.test(c.email)) erros.email = 'Informe um e-mail válido.';
-
-  if (!KITS.includes(c.kit)) erros.kit = 'Escolha um kit ou "Ainda não sei".';
-
-  if (!c.cidade) erros.cidade = 'Informe a cidade do terreno.';
-  else if (c.cidade.length > LIMITE.cidade) erros.cidade = `Use no máximo ${LIMITE.cidade} caracteres.`;
-
-  if (!opcoesMezanino.includes(c.mezanino)) erros.mezanino = 'Escolha com ou sem mezanino.';
-  if (!opcoesMontagem.includes(c.montagem)) erros.montagem = 'Escolha uma opção de montagem.';
-
-  if (c.mensagem.length > LIMITE.mensagem) erros.mensagem = `Use no máximo ${LIMITE.mensagem} caracteres.`;
+  for (const campo of Object.keys(validadores) as CampoFormulario[]) {
+    const msg = validadores[campo](c[campo]);
+    if (msg) erros[campo] = msg;
+  }
   return erros;
 }
 
@@ -85,7 +58,6 @@ function montarEmail(c: Campos) {
     ['E-mail', c.email],
     ['Kit de interesse', c.kit],
     ['Cidade do terreno', c.cidade],
-    ['Mezanino', c.mezanino],
     ['Montagem', c.montagem],
     ['Mensagem', c.mensagem || '(sem mensagem)'],
   ];
@@ -150,7 +122,6 @@ export const POST: APIRoute = async ({ request, clientAddress, url }) => {
     email: linha(dados.email).toLowerCase(),
     kit: linha(dados.kit),
     cidade: linha(dados.cidade),
-    mezanino: linha(dados.mezanino),
     montagem: linha(dados.montagem),
     mensagem: bloco(dados.mensagem),
   };

@@ -1,6 +1,6 @@
 ---
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
-import { entrega, linkWhatsapp, opcoesKit, opcoesMezanino, opcoesMontagem } from '../data/conteudo';
+import { entrega, linkWhatsapp, opcoesKit, opcoesMontagem } from '../data/conteudo';
 
 const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
 ---
@@ -40,8 +40,7 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
           name="whatsapp"
           type="tel"
           required
-          minlength="10"
-          maxlength="30"
+          maxlength="15"
           inputmode="tel"
           autocomplete="tel"
           placeholder="(00) 00000-0000"
@@ -89,16 +88,9 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
         <p id="erro-kit" class="mt-1.5 text-sm text-erro" hidden></p>
       </div>
       <div>
-        <label for="mezanino" class={rotulo}>Mezanino</label>
-        <select id="mezanino" name="mezanino" required class="campo" aria-describedby="erro-mezanino">
-          <option value="" disabled selected>Com ou sem?</option>
-          {opcoesMezanino.map((m) => <option value={m}>{m}</option>)}
-        </select>
-        <p id="erro-mezanino" class="mt-1.5 text-sm text-erro" hidden></p>
-      </div>
-      <div class="sm:col-span-2">
         <label for="montagem" class={rotulo}>Montagem</label>
         <select id="montagem" name="montagem" required class="campo" aria-describedby="erro-montagem">
+          <option value="" disabled selected>Escolha uma opção</option>
           {opcoesMontagem.map((m) => <option value={m}>{m}</option>)}
         </select>
         <p id="erro-montagem" class="mt-1.5 text-sm text-erro" hidden></p>
@@ -142,8 +134,11 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
 </section>
 
 <script>
+  import { type CampoFormulario, mascararTelefone, validadores } from '../lib/validacao';
+
   type Resposta = { ok?: boolean; erro?: string; campos?: Record<string, string> };
   type Turnstile = { reset: () => void };
+  type CampoEl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
   const form = document.getElementById('form-orcamento') as HTMLFormElement | null;
   const status = document.getElementById('form-status');
@@ -203,30 +198,42 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
     if (p) p.hidden = true;
   }
 
-  const mensagensLocais: Record<string, string> = {
-    nome: 'Informe o seu nome.',
-    whatsapp: 'Informe um WhatsApp com DDD.',
-    email: 'Informe um e-mail válido.',
-    kit: 'Escolha um kit ou "Ainda não sei".',
-    cidade: 'Informe a cidade do terreno.',
-    mezanino: 'Escolha com ou sem mezanino.',
-    montagem: 'Escolha uma opção de montagem.',
-  };
+  function campoDo(nome: string) {
+    return form?.elements.namedItem(nome) as CampoEl | null | undefined;
+  }
 
-  form?.addEventListener('input', (e) => limparErro((e.target as HTMLInputElement).name));
+  // Confere um campo e mostra ou esconde a mensagem dele. Devolve true se está certo.
+  function validarCampo(nome: CampoFormulario): boolean {
+    const el = campoDo(nome);
+    const msg = el ? validadores[nome](el.value) : null;
+    if (msg) {
+      marcarErro(nome, msg);
+      return false;
+    }
+    limparErro(nome);
+    return true;
+  }
+
+  // Ao digitar: tira o erro antigo do campo e formata o WhatsApp.
+  form?.addEventListener('input', (e) => {
+    const campo = e.target as HTMLInputElement;
+    if (campo.name === 'whatsapp') campo.value = mascararTelefone(campo.value);
+    limparErro(campo.name);
+  });
+
+  // Ao sair do campo: confere o que foi preenchido.
+  form?.addEventListener('focusout', (e) => {
+    const nome = (e.target as HTMLElement).getAttribute('name');
+    if (nome && nome in validadores) validarCampo(nome as CampoFormulario);
+  });
 
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!form || !botao) return;
 
-    let primeiroInvalido: HTMLElement | null = null;
-    for (const [campo, msg] of Object.entries(mensagensLocais)) {
-      const el = form.elements.namedItem(campo) as HTMLInputElement;
-      if (el.checkValidity()) limparErro(campo);
-      else {
-        marcarErro(campo, msg);
-        primeiroInvalido ??= el;
-      }
+    let primeiroInvalido: CampoEl | null | undefined = null;
+    for (const campo of Object.keys(validadores) as CampoFormulario[]) {
+      if (!validarCampo(campo)) primeiroInvalido ??= campoDo(campo);
     }
     if (primeiroInvalido) {
       mostrarStatus('Confira os campos destacados.', 'erro');

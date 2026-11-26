@@ -17,10 +17,10 @@ O layout segue o protótipo em `referencias/imagens/` (fora de `public/` para n�
 
 | O quê | Onde |
 |---|---|
-| WhatsApp (número e como aparece), e-mail, CNPJ | `src/data/conteudo.ts` → `empresa` |
+| E-mail e CNPJ | `src/data/conteudo.ts` → `empresa` |
 | O que acompanha "Portas e janelas" e "Projeto e manual de montagem" | `src/data/conteudo.ts` → `itensDoKit` |
 
-Kits e preços (sem / com mezanino): Airbnb 15,6 m² (R$ 20.000 / R$ 29.000), Sol 28,2 m² (R$ 29.000 / R$ 57.500) e Rio 50,2 m² (R$ 59.000 / R$ 110.500), conforme a tabela enviada pela empresa. Prazo (60 dias úteis) e frete grátis até 100 km de Aracaju vêm do protótipo.
+Kits e preços: Airbnb 15,6 m², sem mezanino (R$ 29.000); Sol 28,2 m², com mezanino incluso (R$ 57.500); e Rio 50,2 m², com mezanino incluso (R$ 110.500), conforme a tabela enviada pela empresa. Prazo (60 dias úteis) e frete grátis até 100 km de Aracaju vêm do protótipo.
 
 ### Imagens
 

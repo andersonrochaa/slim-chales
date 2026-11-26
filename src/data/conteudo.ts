@@ -5,8 +5,8 @@
 export const empresa = {
   nome: 'Slim Chalés',
   descricao: 'Kits de chalés A-frame em madeira de lei, com telhas ecológicas.',
-  whatsapp: '5500000000000', // [NÚMERO] DDI + DDD + número, só dígitos. Ex.: 5579999999999
-  whatsappExibicao: '[NÚMERO]', // como o número aparece no rodapé. Ex.: (79) 99999-9999
+  whatsapp: '5579991523000', // DDI + DDD + número, só dígitos
+  whatsappExibicao: '(79) 99152-3000', // como o número aparece no rodapé
   email: '[E-MAIL]',
   cnpj: '[00.000.000/0000-00]',
   cidade: 'Aracaju/SE',
@@ -40,8 +40,8 @@ export interface Kit {
   chamada: string;
   resumo: string;
   planta: string;
-  /** Preços em reais. O mezanino é opcional em todos os kits. */
-  precos: { semMezanino: number; comMezanino: number };
+  /** Preço em reais. Nos kits que têm mezanino, ele já vem incluso. */
+  preco: number;
   especificacoes: [rotulo: string, valor: string][];
 }
 
@@ -59,11 +59,10 @@ export const kits: Kit[] = [
     chamada: 'O mais compacto dos três.',
     resumo: 'Compacto, com varanda na frente e pé-direito de 4 m.',
     planta: '3,00 x 4,00 m',
-    precos: { semMezanino: 20000, comMezanino: 29000 },
+    preco: 29000,
     especificacoes: [
       ['Varanda', '3,00 x 1,20 m (3,6 m²)'],
       ['Pé-direito', '4,00 m'],
-      ['Mezanino', 'Opcional'],
     ],
   },
   {
@@ -74,12 +73,12 @@ export const kits: Kit[] = [
     chamada: 'Compacto e funcional.',
     resumo: 'Um quarto, sala e cozinha integradas e varanda na frente.',
     planta: '3,00 x 5,00 m',
-    precos: { semMezanino: 29000, comMezanino: 57500 },
+    preco: 57500,
     especificacoes: [
       ['Quartos', '1'],
       ['Varanda', '3,00 x 2,00 m (6 m²)'],
       ['Pé-direito', '6,00 m'],
-      ['Mezanino', '6,60 m², opcional'],
+      ['Mezanino', '6,60 m²'],
     ],
   },
   {
@@ -90,18 +89,18 @@ export const kits: Kit[] = [
     chamada: 'Mais espaço para o seu projeto.',
     resumo: 'Dois quartos e uma varanda maior na frente.',
     planta: '4,00 x 8,00 m',
-    precos: { semMezanino: 59000, comMezanino: 110500 },
+    preco: 110500,
     especificacoes: [
       ['Quartos', '2'],
       ['Varanda', '4,00 x 2,00 m (8 m²)'],
       ['Pé-direito', '6,00 m'],
-      ['Mezanino', '10,2 m², opcional'],
+      ['Mezanino', '10,2 m²'],
     ],
   },
 ];
 
-/** Menor preço entre todos os kits (sem mezanino). */
-export const precoInicial = Math.min(...kits.map((k) => k.precos.semMezanino));
+/** Menor preço entre todos os kits. */
+export const precoInicial = Math.min(...kits.map((k) => k.preco));
 
 export const itensDoKit = [
   {
@@ -146,8 +145,6 @@ export const opcoesKit = [
   ...kits.map((k) => ({ valor: k.nome, texto: `${k.nome}, ${k.area}` })),
   { valor: 'Ainda não sei', texto: 'Ainda não sei' },
 ];
-
-export const opcoesMezanino = ['Com mezanino', 'Sem mezanino', 'Ainda não sei'];
 
 // Textos curtos para caber no select em celulares de 360 px.
 export const opcoesMontagem = [

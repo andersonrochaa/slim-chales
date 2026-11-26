@@ -13,7 +13,7 @@ import { fotosKit as imagens } from '../data/imagens';
         Qual kit combina <br class="hidden sm:inline" />com <span class="text-laranja">você?</span>
       </h2>
       <p class="max-w-[24rem] text-lg text-texto-2 lg:mr-10">
-        Os três kits têm a mesma proposta. O que muda é o tamanho, e o mezanino é opcional em todos.
+        Os três kits têm a mesma proposta. O que muda é o tamanho. Sol e Rio já vêm com mezanino.
       </p>
     </header>
 
@@ -30,6 +30,7 @@ import { fotosKit as imagens } from '../data/imagens';
                 sizes="(min-width: 1320px) 387px, (min-width: 1280px) 30vw, (min-width: 768px) 46vw, calc(100vw - 2rem)"
                 class="aspect-[4/3] w-full rounded-sm object-cover"
               />
+              <p class="mt-2 text-sm text-texto-3">Imagem meramente ilustrativa.</p>
 
               <div class="mt-7 flex items-end justify-between gap-4 border-b border-linha pb-5">
                 <h3 id={`titulo-${kit.id}`} class="text-5xl leading-none font-bold">
@@ -50,11 +51,10 @@ import { fotosKit as imagens } from '../data/imagens';
                     quality={80}
                     class="w-full rounded-sm"
                   />
-                  <figcaption class="mt-2 text-sm text-texto-3">Planta de {kit.planta}</figcaption>
                 </figure>
 
                 <dl class="self-start text-[0.9375rem]">
-                  {kit.especificacoes.map(([rotulo, valor]) => (
+                  {[['Planta', kit.planta], ...kit.especificacoes].map(([rotulo, valor]) => (
                     <div class="flex justify-between gap-3 border-t border-linha py-3 last:border-b">
                       <dt class="text-texto-3">{rotulo}</dt>
                       <dd class="text-right font-semibold">{valor}</dd>
@@ -64,14 +64,10 @@ import { fotosKit as imagens } from '../data/imagens';
               </div>
 
               <div class="mt-8">
-                <dl class="grid grid-cols-2 gap-x-4 border-t border-linha pt-5">
+                <dl class="border-t border-linha pt-5">
                   <div>
-                    <dt class="text-sm text-texto-3">Sem mezanino</dt>
-                    <dd class="mt-1 text-2xl font-semibold whitespace-nowrap">{real(kit.precos.semMezanino)}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-sm text-texto-3">Com mezanino</dt>
-                    <dd class="mt-1 text-2xl font-semibold whitespace-nowrap">{real(kit.precos.comMezanino)}</dd>
+                    <dt class="text-sm text-texto-3">Preço</dt>
+                    <dd class="mt-1 text-2xl font-semibold whitespace-nowrap">{real(kit.preco)}</dd>
                   </div>
                 </dl>
                 <a href="#contato" data-kit={kit.nome} class="btn btn-primario mt-6">
