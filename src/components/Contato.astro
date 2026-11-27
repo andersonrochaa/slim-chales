@@ -1,6 +1,6 @@
 ---
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
-import { entrega, linkWhatsapp, opcoesKit, opcoesMontagem } from '../data/conteudo';
+import { empresa, entrega, linkWhatsapp, opcoesKit, opcoesMontagem } from '../data/conteudo';
 import { comBase } from '../lib/site';
 
 const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
@@ -28,7 +28,7 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
       data-endpoint={comBase('/enviar.php')}
       method="post"
       novalidate
-      class="grid gap-x-5 gap-y-6 border-t-2 border-laranja pt-8 sm:grid-cols-2"
+      class="relative grid gap-x-5 gap-y-6 border-t-2 border-laranja pt-8 sm:grid-cols-2"
     >
       <div>
         <label for="nome" class={rotulo}>Nome</label>
@@ -131,6 +131,29 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
         </div>
         <p id="form-status" role="status" aria-live="polite" class="mt-4 min-h-6 text-[0.9375rem]"></p>
       </div>
+
+      <!-- Tela sobre o formulário: enquanto envia, depois do envio (sucesso ou falha com WhatsApp). -->
+      <div id="form-estado" hidden class="absolute inset-0 z-20 flex items-center justify-center bg-fundo/90 p-6 backdrop-blur-sm">
+        <div id="estado-carregando" hidden class="flex flex-col items-center gap-5 text-center" role="status">
+          <span class="h-12 w-12 animate-spin rounded-full border-4 border-linha border-t-laranja" aria-hidden="true"></span>
+          <p class="text-lg text-texto-2">Enviando o seu pedido…</p>
+        </div>
+        <div id="estado-sucesso" hidden class="max-w-[24rem] text-center" role="status">
+          <h3 class="text-4xl font-bold">Pedido enviado!</h3>
+          <p class="mt-4 text-lg text-texto-2">Recebemos o seu pedido. A nossa equipe responde por e-mail.</p>
+          <button type="button" data-fechar-estado class="btn btn-secundario mt-8">Fazer outro pedido</button>
+        </div>
+        <div id="estado-erro" hidden class="max-w-[24rem] text-center" role="alert">
+          <h3 class="text-4xl font-bold">Não conseguimos enviar agora</h3>
+          <p class="mt-4 text-lg text-texto-2">
+            Chame a gente no WhatsApp <span class="whitespace-nowrap text-texto">{empresa.whatsappExibicao}</span> e envie o seu pedido por lá.
+          </p>
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <a href={linkWhatsapp} target="_blank" rel="noopener" class="btn btn-primario">Chamar no WhatsApp</a>
+            <button type="button" data-fechar-estado class="btn btn-secundario">Voltar ao formulário</button>
+          </div>
+        </div>
+      </div>
     </form>
   </div>
 </section>
@@ -182,6 +205,22 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
     status.textContent = texto;
     status.className = 'mt-4 min-h-6 text-[0.9375rem] ' + { info: 'text-texto-2', ok: 'text-texto', erro: 'text-erro' }[tipo];
   }
+
+  type Estado = 'carregando' | 'sucesso' | 'erro';
+  const telaEstado = document.getElementById('form-estado');
+
+  // Mostra uma das telas sobre o formulário; null esconde tudo.
+  function mostrarEstado(qual: Estado | null) {
+    if (!telaEstado) return;
+    telaEstado.hidden = qual === null;
+    for (const el of Array.from(telaEstado.children) as HTMLElement[]) {
+      el.hidden = el.id !== `estado-${qual}`;
+    }
+    if (qual && qual !== 'carregando') {
+      telaEstado.querySelector<HTMLElement>(`#estado-${qual} button, #estado-${qual} a`)?.focus();
+    }
+  }
+  telaEstado?.querySelectorAll('[data-fechar-estado]').forEach((b) => b.addEventListener('click', () => mostrarEstado(null)));
 
   function marcarErro(campo: string, mensagem: string) {
     const input = form?.elements.namedItem(campo) as HTMLElement | null;
@@ -251,8 +290,11 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
 
     botao.disabled = true;
     botao.setAttribute('aria-busy', 'true');
-    mostrarStatus('Enviando…', 'info');
+    mostrarStatus('', 'info');
+    mostrarEstado('carregando');
 
+    // Falha de envio mostra a tela com o WhatsApp. Campo inválido (422) fica ao lado do campo.
+    let resultado: Estado | null = 'erro';
     try {
       const r = await fetch(form.dataset.endpoint ?? '/enviar.php', {
         method: 'POST',
@@ -262,17 +304,19 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
       const dados: Resposta = await r.json().catch(() => ({}));
       if (r.ok && dados.ok) {
         form.reset();
-        mostrarStatus('Pedido enviado. A nossa equipe vai responder por e-mail.', 'ok');
-      } else {
+        resultado = 'sucesso';
+      } else if (r.status === 422) {
+        resultado = null;
         for (const [campo, msg] of Object.entries(dados.campos ?? {})) marcarErro(campo, msg);
-        mostrarStatus(dados.erro ?? 'Não foi possível enviar agora. Tente de novo ou fale pelo WhatsApp.', 'erro');
+        mostrarStatus(dados.erro ?? 'Confira os campos destacados.', 'erro');
       }
     } catch {
-      mostrarStatus('Sem conexão com o servidor. Verifique a internet e tente de novo, ou fale pelo WhatsApp.', 'erro');
+      resultado = 'erro';
     } finally {
       botao.disabled = false;
       botao.removeAttribute('aria-busy');
       (window as Window & { turnstile?: Turnstile }).turnstile?.reset();
+      mostrarEstado(resultado);
     }
   });
 </script>
