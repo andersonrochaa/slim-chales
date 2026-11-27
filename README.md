@@ -70,19 +70,58 @@ Para indexar:
 
 ## Formulário e e-mail
 
-- O formulário envia por `fetch` para `/api/contato` (validação no servidor, honeypot, checagem de origem, Turnstile opcional).
-- O e-mail sai pelo Resend para `CONTACT_TO_EMAIL`, com assunto `Novo orçamento — {kit} — {nome}` e reply-to do cliente.
-- `CONTACT_FROM_EMAIL` precisa ser de um domínio verificado no Resend.
-- Turnstile: preencha `PUBLIC_TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` para ligar; deixe vazio para desligar.
+- O formulário envia para `public/enviar.php` (PHP), que roda na hospedagem. Ele valida no servidor com as mesmas regras de `src/lib/validacao.ts` (se mudar uma, mude a outra), tem honeypot, checagem de origem, limite de 10 pedidos por IP a cada 10 minutos e Turnstile opcional.
+- O e-mail sai pela API do Resend para `email_destino`, com assunto `Novo orçamento — {kit} — {nome}` e reply-to do cliente.
+- A configuração do servidor fica em `/var/www/slimchales/config/contato.php`, na VPS, fora da pasta pública (modelo em `hospedagem/contato.exemplo.php`). `email_remetente` precisa de domínio verificado no Resend.
+- Turnstile: preencha `turnstile_secret` em `config/contato.php` e `PUBLIC_TURNSTILE_SITE_KEY` no `.env`, as duas juntas. Só a secreta bloqueia todos os envios.
 
 ## Versão de teste no GitHub Pages
 
 Para validar o design, o site também é publicado em `https://andersonrochaa.github.io/slim-chales/` pelo workflow `.github/workflows/github-pages.yml`, a cada push na `main`.
 
 - Primeira vez: o repositório precisa ser público (ou ter GitHub Pro). Depois, em Settings → Pages → Build and deployment → Source, escolha "GitHub Actions". Se o primeiro workflow falhou antes disso, rode de novo em Actions → "Publicar no GitHub Pages" → "Run workflow".
-- Essa versão é só estática: o workflow tira a rota `/api/contato`, o formulário valida os campos mas não envia (aviso de "versão de teste") e a página leva `noindex`, para não competir no Google com o site oficial.
+- Essa versão é só estática: o formulário valida os campos mas não envia (aviso de "versão de teste") e a página leva `noindex`, para não competir no Google com o site oficial.
 - Os caminhos internos usam `comBase()` (`src/lib/site.ts`), porque no Pages o site fica em `/slim-chales/`. Na Vercel o `base` fica vazio e nada muda.
 
-## Deploy (Vercel)
+## Deploy na VPS (nginx + PHP-FPM)
 
-Importe o repositório na Vercel e cadastre as variáveis do `.env.example` em Settings → Environment Variables. `SITE_URL` é opcional (sem ela, usa o domínio de produção da Vercel).
+O nginx serve o site estático (`dist/`) e só executa o `enviar.php`, pelo PHP-FPM. O deploy é pelo GitHub Actions
+(`.github/workflows/deploy-vps.yml`); os arquivos de apoio ficam em `hospedagem/`. Na VPS, tudo fica em `/var/www/slimchales`:
+
+- `dist/`: o site publicado (raiz do nginx), com o `enviar.php`;
+- `config/contato.php`: chave do Resend e e-mails, fora da pasta pública;
+- `cache/`: o limite de envios por IP.
+
+### Primeira vez
+
+1. **DNS**: aponte os registros A de `www.slimchales.com.br` e `slimchales.com.br` para o IP da VPS.
+2. **Preparar a VPS** (no seu computador). Instala PHP-FPM com cURL e mbstring, cria as pastas e o site no nginx, e só
+   recarrega o nginx se o `nginx -t` passar. Não mexe nos outros sites:
+   ```bash
+   scp -r hospedagem usuario@IP:/tmp/slimchales-hospedagem
+   ssh usuario@IP 'sudo bash /tmp/slimchales-hospedagem/preparar-vps.sh'
+   ```
+3. **Configurar o e-mail** (na VPS): `sudo nano /var/www/slimchales/config/contato.php`. Preencha a chave do Resend
+   (uma chave só de envio), `email_destino` e `email_remetente`, com domínio verificado no Resend.
+4. **Secrets do deploy** no GitHub (Settings → Secrets and variables → Actions → Secrets):
+   - `VPS_HOST` (IP da VPS) e `VPS_USER` (`root` ou um usuário com sudo sem senha);
+   - `VPS_PASSWORD`: a senha desse usuário na VPS (o deploy entra por senha);
+   - `VPS_PORT`, se o SSH não for na porta 22;
+   - `VPS_SSH_PRIVATE_KEY`: opcional, só se um dia trocar a senha por chave SSH.
+
+   Opcionais, na aba Variables: `SITE_URL` (padrão `https://www.slimchales.com.br`), `PUBLIC_TURNSTILE_SITE_KEY`,
+   `PUBLIC_GOOGLE_SITE_VERIFICATION` e `PUBLIC_BING_SITE_VERIFICATION`.
+5. **Primeiro deploy**: Actions → "Deploy na VPS" → Run workflow (ou um push na `main`).
+6. **HTTPS**, depois que o DNS propagar: `ssh usuario@IP 'sudo certbot --nginx -d www.slimchales.com.br -d slimchales.com.br'`.
+7. **Teste**: mande um pedido pelo formulário com o seu e-mail e confira a caixa de entrada e o spam.
+
+### Atualizar o site
+
+Um push na `main` dispara o deploy: o workflow gera o build, envia e troca a pasta do site de uma vez
+(`hospedagem/instalar-site.sh`). Sem os secrets da VPS, ele só compila.
+
+Para publicar sem o Actions, do seu computador (Git Bash, na raiz do projeto): `VPS=usuario@IP bash scripts/publicar-vps.sh`.
+Com chave ou porta diferentes: `SSH_OPTS="-i ~/.ssh/minha_chave -p 2222" VPS=usuario@IP bash scripts/publicar-vps.sh`.
+
+Se o formulário responder "O envio está indisponível", o `config/contato.php` está incompleto. Se responder "Não foi
+possível enviar agora", o Resend recusou: veja o motivo no log de erros do nginx (`/var/log/nginx/error.log`).

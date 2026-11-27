@@ -1,0 +1,76 @@
+name: Deploy na VPS
+
+# A cada push na main: gera o site com o domínio e publica na VPS (nginx + PHP-FPM).
+# Sem os secrets da VPS, só compila (serve de CI) e não falha.
+# Antes do primeiro deploy, a VPS precisa ser preparada uma vez com hospedagem/preparar-vps.sh (ver README).
+on:
+  push:
+    branches: [main]
+  # Permite rodar o deploy pela aba Actions, sem push.
+  workflow_dispatch:
+
+# Um deploy por vez; um push novo espera o anterior terminar.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      TEM_VPS: ${{ secrets.VPS_HOST != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
+
+      # Variáveis do site (Settings → Secrets and variables → Actions → Variables). Todas opcionais.
+      - name: Build
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://www.slimchales.com.br' }}
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+          PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.PUBLIC_GOOGLE_SITE_VERIFICATION }}
+          PUBLIC_BING_SITE_VERIFICATION: ${{ vars.PUBLIC_BING_SITE_VERIFICATION }}
+        run: npm run build
+
+      - name: Pacote
+        run: |
+          set -e
+          mkdir -p release
+          tar -czf release/slimchales-dist.tgz -C dist .
+          cp hospedagem/instalar-site.sh release/
+
+      - name: Enviar para a VPS (SCP)
+        if: env.TEM_VPS == 'true'
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          # Acesso por senha (secret VPS_PASSWORD). A chave é opcional: só se um dia trocar a senha por chave SSH.
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          source: 'release/slimchales-dist.tgz,release/instalar-site.sh'
+          target: '/tmp/slimchales/'
+          strip_components: 1
+          overwrite: true
+
+      # O mesmo instalador do scripts/publicar-vps.sh: extrai numa pasta nova e troca de uma vez.
+      - name: Instalar (SSH)
+        if: env.TEM_VPS == 'true'
+        uses: appleboy/ssh-action@v0.1.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          script: sudo bash /tmp/slimchales/instalar-site.sh /tmp/slimchales/slimchales-dist.tgz

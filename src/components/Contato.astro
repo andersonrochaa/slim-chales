@@ -1,6 +1,7 @@
 ---
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 import { entrega, linkWhatsapp, opcoesKit, opcoesMontagem } from '../data/conteudo';
+import { comBase } from '../lib/site';
 
 const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
 ---
@@ -23,7 +24,8 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
 
     <form
       id="form-orcamento"
-      action="/api/contato"
+      action={comBase('/enviar.php')}
+      data-endpoint={comBase('/enviar.php')}
       method="post"
       novalidate
       class="grid gap-x-5 gap-y-6 border-t-2 border-laranja pt-8 sm:grid-cols-2"
@@ -252,7 +254,7 @@ const rotulo = 'mb-2 block text-[0.9375rem] font-medium text-texto-2';
     mostrarStatus('Enviando…', 'info');
 
     try {
-      const r = await fetch('/api/contato', {
+      const r = await fetch(form.dataset.endpoint ?? '/enviar.php', {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
