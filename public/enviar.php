@@ -409,7 +409,7 @@ if ($ehJson) {
 
 $cfg = carregarConfig();
 // Honeypot: robô preencheu o campo escondido. Finge sucesso e não envia nada.
-if (linha($dados['empresa'] ?? '') !== '') {
+if (linha($dados['nao_preencha'] ?? '') !== '') {
     error_log('[contato] descartado: campo da armadilha antispam preenchido (nada foi enviado)');
     finalizar(true, 200, ['ok' => true], $formulario);
 }
