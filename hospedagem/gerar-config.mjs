@@ -28,7 +28,9 @@ const config = {
 };
 
 // JSON.stringify faz o escape certo de aspas, barras e qualquer caractere da senha.
-writeFileSync(saida, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+// Permissão 644 de propósito: a action de SCP roda como outro usuário (uid 1000) e não lê um arquivo 600.
+// O runner é descartável; na VPS o arquivo chega numa pasta 700 e o instalador grava com 640 (root:www-data).
+writeFileSync(saida, JSON.stringify(config, null, 2) + '\n', { mode: 0o644 });
 
 const faltando = ['SMTP_EMAIL', 'SMTP_SENHA', 'EMAIL_DESTINATARIOS'].filter((nome) => !(e[nome] || '').trim());
 if (faltando.length) {

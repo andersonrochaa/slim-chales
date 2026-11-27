@@ -62,6 +62,18 @@ jobs:
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
         run: node hospedagem/gerar-config.mjs release/contato.json
 
+      # Pasta de chegada só do dono (700): a configuração com a senha não fica legível por outros usuários da VPS.
+      - name: Pasta temporária privada na VPS (SSH)
+        if: env.TEM_VPS == 'true'
+        uses: appleboy/ssh-action@v0.1.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          script: mkdir -p /tmp/slimchales && chmod 700 /tmp/slimchales
+
       - name: Enviar para a VPS (SCP)
         if: env.TEM_VPS == 'true'
         uses: appleboy/scp-action@v0.1.7
@@ -74,6 +86,8 @@ jobs:
           port: ${{ secrets.VPS_PORT || '22' }}
           source: 'release/slimchales-dist.tgz,release/instalar-site.sh,release/contato.json'
           target: '/tmp/slimchales/'
+          # O pacote temporário da cópia também fica na pasta privada.
+          tar_tmp_path: '/tmp/slimchales/'
           strip_components: 1
           overwrite: true
 
