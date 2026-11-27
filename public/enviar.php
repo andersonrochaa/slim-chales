@@ -410,6 +410,7 @@ if ($ehJson) {
 $cfg = carregarConfig();
 // Honeypot: robô preencheu o campo escondido. Finge sucesso e não envia nada.
 if (linha($dados['empresa'] ?? '') !== '') {
+    error_log('[contato] descartado: campo da armadilha antispam preenchido (nada foi enviado)');
     finalizar(true, 200, ['ok' => true], $formulario);
 }
 
@@ -450,4 +451,5 @@ if (!enviarEmail($cfg, $campos)) {
     finalizar(false, 502, ['ok' => false, 'erro' => 'Não foi possível enviar agora. Tente de novo ou fale pelo WhatsApp.'], $formulario);
 }
 
+error_log('[contato] SMTP aceitou o envio para ' . count($cfg['email_destino']) . ' destinatário(s)');
 finalizar(true, 200, ['ok' => true], $formulario);
