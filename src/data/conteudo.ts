@@ -4,15 +4,15 @@
 
 export const empresa = {
   nome: 'Slim Chalés',
-  descricao: 'Kits de chalés A-frame em madeira de lei, com telhas ecológicas.',
+  descricao: 'Kits de chalés de madeira para montar no seu terreno, com telhas ecológicas.',
   whatsapp: '5579991523000', // DDI + DDD + número, só dígitos
   whatsappExibicao: '(79) 99152-3000', // como o número aparece no rodapé
-  email: '[E-MAIL]',
-  cnpj: '[00.000.000/0000-00]',
+  email: 'contato@slimurbanizadora.com.br',
+  cnpj: '17.539.163/0001-40',
   cidade: 'Aracaju/SE',
   localidade: 'Aracaju',
   uf: 'SE',
-  mensagemWhatsapp: 'Olá! Vim pelo site e quero um orçamento de kit de chalé A-frame.',
+  mensagemWhatsapp: 'Olá! Vim pelo site e quero um orçamento de um kit Chalé.',
 };
 
 export const linkWhatsapp = `https://wa.me/${empresa.whatsapp}?text=${encodeURIComponent(empresa.mensagemWhatsapp)}`;
@@ -105,19 +105,19 @@ export const precoInicial = Math.min(...kits.map((k) => k.preco));
 export const itensDoKit = [
   {
     titulo: 'Estrutura em madeira de lei',
-    texto: 'O chalé é todo feito em madeira de lei.',
+    texto: 'A qualidade do chalé começa na escolha da madeira. A madeira de lei dá corpo à estrutura, enquanto os veios e as tonalidades naturais dão personalidade a cada ambiente.',
   },
   {
-    titulo: 'Telhas ecológicas',
-    texto: 'Cobertura mais sustentável e durável.',
+    titulo: 'Cobertura com telhas ecológicas',
+    texto: 'A cobertura protege o chalé da chuva e, em conjunto com a madeira, cria a silhueta que se destaca logo na chegada.',
   },
   {
-    titulo: 'Portas e janelas',
-    texto: '[Confirme o que acompanha: esquadrias, vidros, ferragens]',
+    titulo: 'Varanda em todos os modelos',
+    texto: 'A varanda amplia o espaço de convivência para o lado de fora. É onde cabe uma pausa para o café, uma conversa no fim da tarde ou uma recepção acolhedora para quem chega para passar o fim de semana.',
   },
   {
-    titulo: 'Projeto e manual de montagem',
-    texto: '[Confirme se inclui projeto, manual e suporte]',
+    titulo: 'Mezanino nos modelos Sol e Rio',
+    texto: 'Com pé-direito de 6 metros, o Sol e o Rio aproveitam a altura do chalé para criar um segundo ambiente.',
   },
 ];
 
@@ -132,7 +132,7 @@ export const passos = [
   },
   {
     titulo: 'Receba o kit',
-    texto: `Entrega em até ${entrega.prazo} após o pagamento. Frete grátis ${entrega.freteGratis}.`,
+    texto: `Entrega em até ${entrega.prazo}. Frete grátis ${entrega.freteGratis}.`,
   },
   {
     titulo: 'Monte o seu chalé',
