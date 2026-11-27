@@ -1,0 +1,9 @@
+{
+  "smtp_host": "smtp.hostinger.com",
+  "smtp_porta": 587,
+  "smtp_email": "orcamento@seudominio.com.br",
+  "smtp_senha": "",
+  "email_destino": ["voce@seudominio.com.br"],
+  "turnstile_secret": "",
+  "limite_por_ip": 10
+}

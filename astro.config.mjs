@@ -9,7 +9,7 @@ const { SITE_URL, BASE_PATH } = {
 };
 
 // Site 100% estático. O formulário envia para public/enviar.php, que roda na hospedagem (PHP).
-// Configuração do envio: hospedagem/contato.exemplo.php.
+// O e-mail sai por SMTP; a configuração vem dos secrets do deploy (ver README).
 export default defineConfig({
   // URL pública, usada no canonical, no Open Graph e no sitemap. Defina SITE_URL no build de produção.
   site: SITE_URL || 'http://localhost:4321',

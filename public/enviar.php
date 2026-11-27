@@ -3,9 +3,10 @@
  * Formulário de orçamento da Slim Chalés. Roda no PHP-FPM da VPS; o nginx só executa este arquivo.
  *
  * As regras de validação são as mesmas de src/lib/validacao.ts. Se mudar uma, mude a outra.
- * A configuração (chave do Resend, e-mails, Turnstile) fica em config/contato.php, uma pasta acima
- * do site publicado (/var/www/slimchales/config/), fora do alcance do navegador.
- * Modelo: hospedagem/contato.exemplo.php.
+ * O e-mail sai por SMTP, pela caixa da empresa (padrão: smtp.hostinger.com:587 com STARTTLS, como a vitrine).
+ * A configuração (SMTP, destinatários, Turnstile) fica em config/contato.json, uma pasta acima do site
+ * publicado (/var/www/slimchales/config/), fora do alcance do navegador. O deploy do GitHub Actions gera
+ * esse arquivo a partir dos secrets (hospedagem/gerar-config.mjs). Modelo: hospedagem/contato.exemplo.json.
  */
 
 declare(strict_types=1);
@@ -13,6 +14,7 @@ declare(strict_types=1);
 const LIMITE_CORPO = 16000; // bytes
 const LIMITE_POR_IP_PADRAO = 10; // pedidos
 const JANELA_SEGUNDOS = 600; // 10 minutos
+const NOME_REMETENTE = 'Slim Chalés';
 
 const EMAIL_VALIDO = '/^[^\s@<>()\[\]\\\\,;:"]+@[^\s@<>()\[\]\\\\,;:"]+\.[a-z]{2,}$/i';
 // Mesmos textos de src/data/conteudo.ts
@@ -40,12 +42,22 @@ function finalizar(bool $ok, int $status, array $corpo, bool $formulario): void
 
 function carregarConfig(): ?array
 {
-    $arquivo = dirname(__DIR__) . '/config/contato.php';
+    $arquivo = dirname(__DIR__) . '/config/contato.json';
     if (!is_file($arquivo)) {
         return null;
     }
-    $cfg = require $arquivo;
-    return is_array($cfg) ? $cfg : null;
+    $cfg = json_decode((string) file_get_contents($arquivo), true);
+    if (!is_array($cfg)) {
+        return null;
+    }
+    // Destinatários: lista ou texto separado por vírgula. Só entram endereços válidos.
+    $destino = $cfg['email_destino'] ?? [];
+    $destino = is_string($destino) ? explode(',', $destino) : (array) $destino;
+    $cfg['email_destino'] = array_values(array_filter(
+        array_map(static fn($e) => trim((string) $e), $destino),
+        static fn(string $e) => (bool) preg_match(EMAIL_VALIDO, $e)
+    ));
+    return $cfg;
 }
 
 // Uma linha só, sem espaços sobrando.
@@ -168,8 +180,8 @@ function turnstileValido(string $segredo, string $token, string $ip): bool
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 8,
     ]);
+    // Sem curl_close(): não faz nada desde o PHP 8.0 e é obsoleto no 8.5 (o handle fecha sozinho).
     $resposta = curl_exec($ch);
-    curl_close($ch);
     if (!is_string($resposta)) {
         return false;
     }
@@ -231,38 +243,126 @@ function montarEmail(array $c): array
     return ['html' => $html, 'texto' => $texto];
 }
 
+// ---------- E-mail por SMTP (STARTTLS + AUTH LOGIN) ----------
+
+/** Lê a resposta do servidor, que pode ter várias linhas ("250-..." e, por último, "250 ..."). */
+function smtpLer($conexao): array
+{
+    $texto = '';
+    while (($linha = fgets($conexao, 1024)) !== false) {
+        $texto .= $linha;
+        if (strlen($linha) < 4 || $linha[3] === ' ') {
+            break;
+        }
+    }
+    return [(int) substr($texto, 0, 3), trim($texto)];
+}
+
+function smtpEscrever($conexao, string $dados): void
+{
+    while ($dados !== '') {
+        $escritos = fwrite($conexao, $dados);
+        if ($escritos === false || $escritos === 0) {
+            throw new RuntimeException('a conexão caiu durante o envio');
+        }
+        $dados = substr($dados, $escritos);
+    }
+}
+
+/** Manda um comando e confere o código da resposta. Se vier outro, lança a resposta do servidor. */
+function smtpComando($conexao, ?string $comando, array $esperados, string $etapa): void
+{
+    if ($comando !== null) {
+        smtpEscrever($conexao, $comando . "\r\n");
+    }
+    [$codigo, $texto] = smtpLer($conexao);
+    if (!in_array($codigo, $esperados, true)) {
+        throw new RuntimeException($etapa . ': ' . ($texto !== '' ? $texto : 'sem resposta'));
+    }
+}
+
+// Cabeçalho com acentos (RFC 2047).
+function cabecalhoUtf8(string $texto): string
+{
+    return '=?UTF-8?B?' . base64_encode($texto) . '?=';
+}
+
+function montarMensagem(string $de, array $para, string $responderPara, string $assunto, string $texto, string $html): string
+{
+    $limite = 'slimchales-' . bin2hex(random_bytes(12));
+    $dominio = substr((string) strrchr($de, '@'), 1) ?: 'localhost';
+    $partes = [
+        'Date: ' . date('r'),
+        'From: ' . cabecalhoUtf8(NOME_REMETENTE) . " <$de>",
+        'To: ' . implode(', ', $para),
+        'Reply-To: ' . $responderPara,
+        'Subject: ' . cabecalhoUtf8($assunto),
+        'Message-ID: <' . bin2hex(random_bytes(16)) . "@$dominio>",
+        'MIME-Version: 1.0',
+        "Content-Type: multipart/alternative; boundary=\"$limite\"",
+        '',
+        "--$limite",
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        rtrim(chunk_split(base64_encode($texto), 76, "\r\n")),
+        "--$limite",
+        'Content-Type: text/html; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        rtrim(chunk_split(base64_encode($html), 76, "\r\n")),
+        "--$limite--",
+    ];
+    // Linha que começa com ponto ganha outro ponto: um ponto sozinho encerra a mensagem no SMTP.
+    return preg_replace('/^\./m', '..', implode("\r\n", $partes)) ?? '';
+}
+
 function enviarEmail(array $cfg, array $c): bool
 {
+    $host = (string) ($cfg['smtp_host'] ?? 'smtp.hostinger.com');
+    $porta = (int) ($cfg['smtp_porta'] ?? 587);
+    $de = (string) $cfg['smtp_email'];
+    $para = $cfg['email_destino'];
     ['html' => $html, 'texto' => $texto] = montarEmail($c);
-    $corpo = json_encode([
-        'from' => $cfg['email_remetente'],
-        'to' => $cfg['email_destino'],
-        'reply_to' => $c['email'],
-        'subject' => 'Novo orçamento — ' . str_replace(["\r", "\n"], ' ', $c['kit']) . ' — ' . $c['nome'],
-        'html' => $html,
-        'text' => $texto,
-    ], JSON_UNESCAPED_UNICODE);
+    $mensagem = montarMensagem($de, $para, $c['email'], 'Novo orçamento — ' . $c['kit'] . ' — ' . $c['nome'], $texto, $html);
 
-    $ch = curl_init('https://api.resend.com/emails');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => $corpo,
-        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $cfg['resend_api_key'], 'Content-Type: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 15,
-    ]);
-    $resposta = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $erroRede = curl_error($ch);
-    curl_close($ch);
-
-    if ($resposta === false || $status < 200 || $status >= 300) {
-        // A resposta do Resend diz o motivo (ex.: domínio não verificado) e não contém a chave.
-        $motivo = is_string($resposta) ? $resposta : 'sem resposta: ' . $erroRede;
-        error_log('[contato] erro do Resend: HTTP ' . $status . ' ' . substr($motivo, 0, 300));
+    // O certificado do servidor SMTP é conferido (nome e cadeia), como em qualquer conexão TLS.
+    $contexto = stream_context_create(['ssl' => ['peer_name' => $host, 'verify_peer' => true, 'verify_peer_name' => true]]);
+    $conexao = @stream_socket_client("tcp://$host:$porta", $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $contexto);
+    if ($conexao === false) {
+        error_log("[contato] SMTP: não conectou em $host:$porta ($errstr)");
         return false;
     }
-    return true;
+    stream_set_timeout($conexao, 15);
+
+    try {
+        $ehlo = 'EHLO ' . ($_SERVER['SERVER_NAME'] ?? 'localhost');
+        smtpComando($conexao, null, [220], 'conexão');
+        smtpComando($conexao, $ehlo, [250], 'EHLO');
+        smtpComando($conexao, 'STARTTLS', [220], 'STARTTLS');
+        if (!@stream_socket_enable_crypto($conexao, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT)) {
+            throw new RuntimeException('TLS: não foi possível proteger a conexão (certificado inválido?)');
+        }
+        smtpComando($conexao, $ehlo, [250], 'EHLO com TLS');
+        smtpComando($conexao, 'AUTH LOGIN', [334], 'login');
+        smtpComando($conexao, base64_encode($de), [334], 'login (usuário)');
+        smtpComando($conexao, base64_encode((string) $cfg['smtp_senha']), [235], 'login (senha)');
+        smtpComando($conexao, "MAIL FROM:<$de>", [250], 'remetente');
+        foreach ($para as $destino) {
+            smtpComando($conexao, "RCPT TO:<$destino>", [250, 251], 'destinatário ' . $destino);
+        }
+        smtpComando($conexao, 'DATA', [354], 'DATA');
+        smtpComando($conexao, $mensagem . "\r\n.", [250], 'envio');
+        // A mensagem já foi aceita; o QUIT é só cortesia.
+        @fwrite($conexao, "QUIT\r\n");
+        return true;
+    } catch (RuntimeException $e) {
+        // A resposta do servidor diz o motivo (ex.: senha errada) e não contém a senha.
+        error_log('[contato] SMTP: ' . substr($e->getMessage(), 0, 300));
+        return false;
+    } finally {
+        fclose($conexao);
+    }
 }
 
 // ---------- Fluxo ----------
@@ -334,8 +434,8 @@ if ($erros) {
     finalizar(false, 422, ['ok' => false, 'erro' => 'Confira os campos destacados.', 'campos' => $erros], $formulario);
 }
 
-if ($cfg === null || empty($cfg['resend_api_key']) || empty($cfg['email_destino']) || empty($cfg['email_remetente'])) {
-    error_log('[contato] config/contato.php ausente ou incompleto');
+if ($cfg === null || empty($cfg['smtp_email']) || empty($cfg['smtp_senha']) || $cfg['email_destino'] === []) {
+    error_log('[contato] config/contato.json ausente ou incompleto (smtp_email, smtp_senha ou email_destino)');
     finalizar(false, 500, ['ok' => false, 'erro' => 'O envio está indisponível agora. Fale com a gente pelo WhatsApp.'], $formulario);
 }
 
@@ -346,7 +446,6 @@ if (!empty($cfg['turnstile_secret'])) {
     }
 }
 
-$cfg['email_destino'] = (array) $cfg['email_destino'];
 if (!enviarEmail($cfg, $campos)) {
     finalizar(false, 502, ['ok' => false, 'erro' => 'Não foi possível enviar agora. Tente de novo ou fale pelo WhatsApp.'], $formulario);
 }

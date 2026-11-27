@@ -1,0 +1,6 @@
+# Scripts e configurações que rodam no Linux da VPS: sempre com fim de linha LF, mesmo no Windows.
+# Com CRLF, o bash da VPS falha ("$'\r': command not found").
+*.sh   text eol=lf
+*.conf text eol=lf
+*.php  text eol=lf
+*.yml  text eol=lf

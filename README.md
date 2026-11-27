@@ -71,9 +71,9 @@ Para indexar:
 ## Formulário e e-mail
 
 - O formulário envia para `public/enviar.php` (PHP), que roda na hospedagem. Ele valida no servidor com as mesmas regras de `src/lib/validacao.ts` (se mudar uma, mude a outra), tem honeypot, checagem de origem, limite de 10 pedidos por IP a cada 10 minutos e Turnstile opcional.
-- O e-mail sai pela API do Resend para `email_destino`, com assunto `Novo orçamento — {kit} — {nome}` e reply-to do cliente.
-- A configuração do servidor fica em `/var/www/slimchales/config/contato.php`, na VPS, fora da pasta pública (modelo em `hospedagem/contato.exemplo.php`). `email_remetente` precisa de domínio verificado no Resend.
-- Turnstile: preencha `turnstile_secret` em `config/contato.php` e `PUBLIC_TURNSTILE_SITE_KEY` no `.env`, as duas juntas. Só a secreta bloqueia todos os envios.
+- O e-mail sai por SMTP, pela caixa da empresa (padrão `smtp.hostinger.com:587` com STARTTLS, como a vitrine), para os destinatários configurados, com assunto `Novo orçamento — {kit} — {nome}` e reply-to do cliente. O remetente é a própria caixa (a Hostinger recusa outro endereço no "De").
+- A configuração fica em `/var/www/slimchales/config/contato.json`, na VPS, fora da pasta pública. O deploy do Actions gera esse arquivo dos secrets (`hospedagem/gerar-config.mjs`) a cada publicação; modelo em `hospedagem/contato.exemplo.json`.
+- Turnstile: cadastre o secret `TURNSTILE_SECRET` e a variável `PUBLIC_TURNSTILE_SITE_KEY`, as duas juntas. Só a secreta bloqueia todos os envios.
 
 ## Versão de teste no GitHub Pages
 
@@ -89,7 +89,7 @@ O nginx serve o site estático (`dist/`) e só executa o `enviar.php`, pelo PHP-
 (`.github/workflows/deploy-vps.yml`); os arquivos de apoio ficam em `hospedagem/`. Na VPS, tudo fica em `/var/www/slimchales`:
 
 - `dist/`: o site publicado (raiz do nginx), com o `enviar.php`;
-- `config/contato.php`: chave do Resend e e-mails, fora da pasta pública;
+- `config/contato.json`: SMTP e destinatários do formulário, fora da pasta pública (gerado pelo deploy);
 - `cache/`: o limite de envios por IP.
 
 ### Primeira vez
@@ -98,22 +98,22 @@ O nginx serve o site estático (`dist/`) e só executa o `enviar.php`, pelo PHP-
 2. **Preparar a VPS** (no seu computador). Instala PHP-FPM com cURL e mbstring, cria as pastas e o site no nginx, e só
    recarrega o nginx se o `nginx -t` passar. Não mexe nos outros sites:
    ```bash
-   scp -r hospedagem usuario@IP:/tmp/slimchales-hospedagem
-   ssh usuario@IP 'sudo bash /tmp/slimchales-hospedagem/preparar-vps.sh'
+   scp -r hospedagem usuario@IP:/tmp/
+   ssh usuario@IP 'sudo bash /tmp/hospedagem/preparar-vps.sh'
    ```
-3. **Configurar o e-mail** (na VPS): `sudo nano /var/www/slimchales/config/contato.php`. Preencha a chave do Resend
-   (uma chave só de envio), `email_destino` e `email_remetente`, com domínio verificado no Resend.
-4. **Secrets do deploy** no GitHub (Settings → Secrets and variables → Actions → Secrets):
-   - `VPS_HOST` (IP da VPS) e `VPS_USER` (`root` ou um usuário com sudo sem senha);
-   - `VPS_PASSWORD`: a senha desse usuário na VPS (o deploy entra por senha);
-   - `VPS_PORT`, se o SSH não for na porta 22;
-   - `VPS_SSH_PRIVATE_KEY`: opcional, só se um dia trocar a senha por chave SSH.
+3. **Secrets** no GitHub (Settings → Secrets and variables → Actions → Secrets):
+   - deploy: `VPS_HOST` (IP da VPS), `VPS_USER` (`root` ou um usuário com sudo sem senha) e `VPS_PASSWORD` (o deploy
+     entra por senha); `VPS_PORT` só se o SSH não for na porta 22; `VPS_SSH_PRIVATE_KEY` só se um dia trocar a senha por chave;
+   - e-mail: `SMTP_EMAIL` (a caixa que envia, ex.: `orcamento@slimchales.com.br`), `SMTP_SENHA` (a senha dessa caixa) e
+     `EMAIL_DESTINATARIOS` (quem recebe os pedidos; mais de um, separados por vírgula);
+   - opcionais: `SMTP_HOST` e `SMTP_PORTA` (padrão `smtp.hostinger.com` e `587`) e `TURNSTILE_SECRET`.
 
    Opcionais, na aba Variables: `SITE_URL` (padrão `https://www.slimchales.com.br`), `PUBLIC_TURNSTILE_SITE_KEY`,
    `PUBLIC_GOOGLE_SITE_VERIFICATION` e `PUBLIC_BING_SITE_VERIFICATION`.
-5. **Primeiro deploy**: Actions → "Deploy na VPS" → Run workflow (ou um push na `main`).
-6. **HTTPS**, depois que o DNS propagar: `ssh usuario@IP 'sudo certbot --nginx -d www.slimchales.com.br -d slimchales.com.br'`.
-7. **Teste**: mande um pedido pelo formulário com o seu e-mail e confira a caixa de entrada e o spam.
+4. **Primeiro deploy**: Actions → "Deploy na VPS" → Run workflow (ou um push na `main`). O deploy grava a configuração do
+   e-mail na VPS; mudou um secret, rode o deploy de novo.
+5. **HTTPS**, depois que o DNS propagar: `ssh usuario@IP 'sudo certbot --nginx -d www.slimchales.com.br -d slimchales.com.br'`.
+6. **Teste**: mande um pedido pelo formulário com o seu e-mail e confira a caixa de entrada e o spam.
 
 ### Atualizar o site
 
@@ -123,5 +123,9 @@ Um push na `main` dispara o deploy: o workflow gera o build, envia e troca a pas
 Para publicar sem o Actions, do seu computador (Git Bash, na raiz do projeto): `VPS=usuario@IP bash scripts/publicar-vps.sh`.
 Com chave ou porta diferentes: `SSH_OPTS="-i ~/.ssh/minha_chave -p 2222" VPS=usuario@IP bash scripts/publicar-vps.sh`.
 
-Se o formulário responder "O envio está indisponível", o `config/contato.php` está incompleto. Se responder "Não foi
-possível enviar agora", o Resend recusou: veja o motivo no log de erros do nginx (`/var/log/nginx/error.log`).
+O `publicar-vps.sh` não mexe na configuração do e-mail: ela vem do deploy do Actions (ou edite
+`/var/www/slimchales/config/contato.json` na VPS).
+
+Se o formulário responder "O envio está indisponível", falta algum secret do e-mail (o log do deploy avisa qual). Se
+responder "Não foi possível enviar agora", o servidor SMTP recusou: o motivo (ex.: senha errada) fica no log de erros do
+nginx, `/var/log/nginx/error.log`.

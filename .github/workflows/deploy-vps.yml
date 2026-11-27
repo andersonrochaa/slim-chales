@@ -48,6 +48,20 @@ jobs:
           tar -czf release/slimchales-dist.tgz -C dist .
           cp hospedagem/instalar-site.sh release/
 
+      # Configuração do formulário (config/contato.json na VPS), gerada dos secrets a cada deploy.
+      # O arquivo só existe no runner e na VPS; o log mostra o servidor SMTP e quantos destinatários, nunca a senha.
+      - name: Configuração do formulário (secrets)
+        if: env.TEM_VPS == 'true'
+        env:
+          SMTP_EMAIL: ${{ secrets.SMTP_EMAIL }}
+          SMTP_SENHA: ${{ secrets.SMTP_SENHA }}
+          EMAIL_DESTINATARIOS: ${{ secrets.EMAIL_DESTINATARIOS }}
+          # Opcionais: padrão smtp.hostinger.com:587, como a vitrine.
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORTA: ${{ secrets.SMTP_PORTA }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        run: node hospedagem/gerar-config.mjs release/contato.json
+
       - name: Enviar para a VPS (SCP)
         if: env.TEM_VPS == 'true'
         uses: appleboy/scp-action@v0.1.7
@@ -58,7 +72,7 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           port: ${{ secrets.VPS_PORT || '22' }}
-          source: 'release/slimchales-dist.tgz,release/instalar-site.sh'
+          source: 'release/slimchales-dist.tgz,release/instalar-site.sh,release/contato.json'
           target: '/tmp/slimchales/'
           strip_components: 1
           overwrite: true
@@ -73,4 +87,4 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           port: ${{ secrets.VPS_PORT || '22' }}
-          script: sudo bash /tmp/slimchales/instalar-site.sh /tmp/slimchales/slimchales-dist.tgz
+          script: sudo bash /tmp/slimchales/instalar-site.sh /tmp/slimchales/slimchales-dist.tgz /tmp/slimchales/contato.json
